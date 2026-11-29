@@ -1,18 +1,27 @@
-FAZENDA CLASSIFIER 1.1.2 — CONFERÊNCIA ANTES DA PUBLICAÇÃO
+FAZENDA CLASSIFIER 1.2.1 — CONFERÊNCIA ANTES DA PUBLICAÇÃO
 
 Pacote público de inventário derivado da RC17. Este documento é um roteiro,
 não uma declaração de testes nativos já concluídos nesta edição.
 
 1. Instalar o ZIP em um perfil de teste do QGIS compatível e reiniciar.
-2. Confirmar versão 1.1.2 e duas abas: Árvore individual e Parcela.
+2. Confirmar versão 1.2.1 e duas abas: Árvore individual e Parcela.
    Não deve existir menu de modelo, classificação ou grade de espécies.
 3. Carregar MDS, MDT e ortofoto RGB de referência. Conferir SRC em metros,
    unidades verticais e cobertura. Confirmar ausência de pedido de modelos
    ou de instalação de dependências de aprendizado profundo.
-4. Gerar uma parcela, mover e girar a prévia, confirmar e conferir as
-   100 janelas de altura. Testar também cancelamento da prévia.
-5. Conferir alturas MDS–MDT nos pontos e exportar o perfil de parcelas;
-   testar relatório completo com pontos inválidos/NoData.
+4. Gerar uma parcela de 100 × 100 m, mover e girar a prévia, confirmar e
+   conferir as 100 janelas de altura. Repetir com 50 × 50 m (25 janelas),
+   20 × 50 m (10 janelas) e 15 × 30 m (5 janelas). Conferir a área da
+   geometria, o total de pontos e a posição das janelas de 1 × 10 m no
+   interior da parcela. Testar também o cancelamento da prévia.
+5. Testar um desenho com quatro janelas e uma coleta com cinco ou mais
+   janelas em que apenas quatro alturas sejam válidas. Conferir que nenhum
+   registro novo foi gravado. Repetir com exatamente cinco alturas válidas
+   e conferir a gravação e a exportação.
+   Abrir um projeto com uma parcela antiga incompleta entre parcelas válidas.
+   Na tabela, conferir os totais e selecionar as UAs desejadas com Ctrl ou
+   Shift. Cancelar uma exclusão e conferir as três camadas. Depois, confirmar
+   a exclusão e exportar as parcelas válidas restantes para o Fazenda ECO.
 6. Selecionar duas árvores, delimitar e concluir copas, conferir altura,
    área e diâmetro máximo com medições de referência. Verificar os GeoTIFFs
    nativos quando a ortofoto estiver disponível.
@@ -25,7 +34,7 @@ não uma declaração de testes nativos já concluídos nesta edição.
 
 PUBLICAÇÃO
 O ZIP deve conter uma única pasta fazenda_classifier com metadata.txt na raiz
-dessa pasta. Manter o mesmo nome de plugin e a versão 1.1.2 com experimental=True.
+dessa pasta. Manter o mesmo nome de plugin e a versão 1.2.1 com experimental=True.
 Não incluir arquivos de pesos, módulos de classificação, caches ou dados privados.
 O conteúdo de código publicado no GitHub deve corresponder ao pacote enviado
 ao QGIS. Enviar a nova versão pela conta mantenedora e conferir aprovação e

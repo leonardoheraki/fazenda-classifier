@@ -12,6 +12,7 @@ from numbers import Integral, Real
 from pathlib import Path
 
 
+MIN_VALID_HEIGHTS = 5
 CSV_SCHEMA_VERSION = "1.0"
 CSV_METADATA_FIELDS = ("perfil_csv", "versao_csv", "origem_dados", "unidade_registro")
 CONGLOMERATE_FIELDS = (
@@ -36,6 +37,20 @@ def number(value, name, *, positive=False):
     if not math.isfinite(result) or (positive and result <= 0):
         raise ValueError(f"{name}: o valor deve ser finito" + (" e positivo." if positive else "."))
     return result
+
+
+def _eco_height(status, height):
+    if normalized(status) == "valido":
+        return number(height, "altura_m", positive=True)
+    return None
+
+
+def is_valid_height(status, height):
+    """Use the same numeric and status checks as the ECO export."""
+    try:
+        return _eco_height(status, height) is not None
+    except ValueError:
+        return False
 
 
 def metadata(profile, observation):
@@ -65,8 +80,9 @@ def prepare_conglomerate_rows(records, crs_work, *, require_h5=True):
         row["y_utm"] = number(row["y_utm"], "y_utm")
         row["crs_trabalho"] = crs_work
         # This schema is the export of RC4 raster samples, not a tree census.
-        if normalized(row["status"]) == "valido":
-            row["altura_m"] = number(row["altura_m"], "altura_m", positive=True)
+        height = _eco_height(row["status"], row["altura_m"])
+        if height is not None:
+            row["altura_m"] = height
             valid[row["UA"]] += 1
         else:
             valid.setdefault(row["UA"], 0)
@@ -75,9 +91,11 @@ def prepare_conglomerate_rows(records, crs_work, *, require_h5=True):
         rows.append(row)
     if not rows:
         raise ValueError("Não há pontos para exportar.")
-    incomplete = [ua for ua, count in valid.items() if count < 5]
+    incomplete = [ua for ua, count in valid.items() if count < MIN_VALID_HEIGHTS]
     if incomplete and require_h5:
-        raise ValueError("O Fazenda ECO exige cinco alturas válidas por UA. Confira: " + ", ".join(incomplete))
+        raise ValueError("O Fazenda ECO exige cinco alturas válidas por UA. "
+                         "Parcelas incompletas: " + ", ".join(incomplete) + ". "
+                         "Confira a lista Parcelas armazenadas para selecionar e excluir as UAs desejadas.")
     return rows
 
 

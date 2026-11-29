@@ -9,6 +9,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from collections import Counter
 from unittest.mock import patch
 
 class BlockMachineLearning(importlib.abc.MetaPathFinder):
@@ -20,6 +21,7 @@ sys.meta_path.insert(0, BlockMachineLearning())
 import numpy as np
 from osgeo import gdal
 from qgis.core import QgsApplication, QgsProject, QgsCoordinateReferenceSystem, QgsRasterLayer, QgsPointXY, QgsVectorLayer
+from qgis.PyQt.QtCore import QItemSelectionModel
 from qgis.PyQt.QtWidgets import QMainWindow
 from qgis.gui import QgsMapCanvas
 ROOT=Path(__file__).resolve().parents[1]
@@ -124,6 +126,254 @@ class NativeInventoryTests(unittest.TestCase):
         w.cancel_m37_placement()
         self.assertEqual(parcels.featureCount(),1)
         self.assertFalse(self.messages,self.messages)
+
+    def place_parcel(self, width, length, x, y, azimuth):
+        w = self.window
+        w.m37WidthSpin.setValue(width)
+        w.m37LengthSpin.setValue(length)
+        w.generateM37Button.click()
+        w.handle_m37_click(QgsPointXY(x, y), plugin.Qt.MouseButton.LeftButton)
+        w.m37AzimuthSpin.setValue(azimuth)
+        preview = w._m37_preview.asGeometry()
+        self.assertAlmostEqual(preview.area(), width * length, places=5)
+        w.fixM37Button.click()
+        self.assertFalse(self.messages, self.messages)
+        return preview
+
+    def test_configurable_parcels_rotated_geometry_heights_and_mixed_ua_csv(self):
+        w = self.window
+        self.assertEqual((w.m37WidthSpin.value(), w.m37LengthSpin.value()), (100, 100))
+        previews = {
+            'CG_001': self.place_parcel(50, 50, 542055, 7192150, 0),
+            'CG_002': self.place_parcel(25, 50, 542125, 7192075, 37),
+        }
+        areas = {'CG_001': 2500, 'CG_002': 1250}
+        counts = {'CG_001': 25, 'CG_002': 13}
+        parcels = {f['UA']: f for f in w.get_vector_layer_by_name('conglomerados_M37').getFeatures()}
+        self.assertEqual(set(parcels), set(areas))
+        for ua, parcel in parcels.items():
+            self.assertEqual(parcel['area_m2'], areas[ua])
+            self.assertAlmostEqual(parcel['area_ha'], areas[ua] / 10000)
+            self.assertAlmostEqual(previews[ua].symDifference(parcel.geometry()).area(), 0, places=6)
+        self.assertEqual(parcels['CG_002']['azimute_graus'], 37)
+        self.assertEqual(parcels['CG_002']['largura_m'], 25)
+        self.assertEqual(parcels['CG_002']['comprimento_m'], 50)
+        self.assertEqual(parcels['CG_002']['n_janelas'], 13)
+
+        windows = {}
+        for feature in w.get_vector_layer_by_name('subparcelas_1x10_M37').getFeatures():
+            ua = feature['UA']
+            window = feature.geometry()
+            self.assertAlmostEqual(window.area(), 10, places=6)
+            self.assertLess(window.difference(parcels[ua].geometry()).area(), 1e-6)
+            windows[(ua, feature['subparcela_id'])] = window
+        self.assertEqual(Counter(ua for ua, _ in windows), counts)
+
+        points = list(w.get_vector_layer_by_name('pontos_altura_M37').getFeatures())
+        self.assertEqual(Counter(p['UA'] for p in points), counts)
+        for p in points:
+            window = windows[(p['UA'], p['subparcela_id'])]
+            self.assertLess(window.centroid().distance(p.geometry()), 1e-6)
+            maximum_xy = QgsPointXY(p['x_mds_max'], p['y_mds_max'])
+            self.assertTrue(window.buffer(1e-7, 4).contains(maximum_xy))
+            self.assertEqual((p['status'], p['altura_m']), ('valido', 20))
+
+        path = self.folder / 'mixed.csv'
+        with patch.object(plugin.QFileDialog, 'getSaveFileName', return_value=(str(path), 'Fazenda ECO — Parcelas (*.csv)')):
+            w.exportM37CsvButton.click()
+        self.assertFalse(self.messages, self.messages)
+        with path.open(encoding='utf-8-sig', newline='') as stream:
+            rows = list(csv.DictReader(stream, delimiter=';'))
+        self.assertEqual(Counter(row['UA'] for row in rows), counts)
+        for ua, count in counts.items():
+            ids = sorted(int(row['ponto_id']) for row in rows if row['UA'] == ua)
+            self.assertEqual(ids, list(range(1, count + 1)))
+
+    def test_resize_preview_and_cancel_sampling_keeps_existing_ua(self):
+        w = self.window
+        self.place_parcel(20, 50, 542100, 7192100, 18)
+        w.generateM37Button.click()
+        w.handle_m37_click(QgsPointXY(542100, 7192100), plugin.Qt.MouseButton.LeftButton)
+        w.m37WidthSpin.setValue(5)
+        w.m37LengthSpin.setValue(5)
+        self.assertFalse(w.fixM37Button.isEnabled())
+        w.m37LengthSpin.setValue(80)
+        self.assertEqual(w.m37CountLabel.text(), '4')
+        self.assertFalse(w.fixM37Button.isEnabled())
+        w.m37LengthSpin.setValue(100)
+        self.assertTrue(w.fixM37Button.isEnabled())
+        self.assertAlmostEqual(w._m37_preview.asGeometry().area(), 500, places=5)
+        with patch.object(plugin, 'QProgressDialog') as dialog:
+            dialog.return_value.wasCanceled.side_effect = [False, True]
+            w.fixM37Button.click()
+        self.assertIn('cancelada', w.m37StatusLabel.text())
+        self.assertEqual(w.last_ua_id, 'CG_001')
+        for name, count in [('conglomerados_M37', 1), ('subparcelas_1x10_M37', 10), ('pontos_altura_M37', 10)]:
+            self.assertEqual(w.get_vector_layer_by_name(name).featureCount(), count)
+
+    def test_short_parcel_requires_five_windows_and_orients_them_to_fit(self):
+        w = self.window
+        w.m37WidthSpin.setValue(50)
+        w.m37LengthSpin.setValue(5)
+        self.assertEqual(w.m37CountLabel.text(), '3')
+        self.assertFalse(w.generateM37Button.isEnabled())
+        preview = self.place_parcel(100, 5, 542100, 7192100, 0)
+        windows = {f['subparcela_id']: f.geometry() for f in
+                   w.get_vector_layer_by_name('subparcelas_1x10_M37').getFeatures()}
+        self.assertEqual(len(windows), 5)
+        for p in w.get_vector_layer_by_name('pontos_altura_M37').getFeatures():
+            window = windows[p['subparcela_id']]
+            self.assertAlmostEqual(window.boundingBox().width(), 10)
+            self.assertAlmostEqual(window.boundingBox().height(), 1)
+            self.assertLess(window.difference(preview).area(), 1e-6)
+            self.assertTrue(window.contains(QgsPointXY(p['x_mds_max'], p['y_mds_max'])))
+            self.assertEqual(p['altura_m'], 20)
+        path = self.folder / 'short.csv'
+        with patch.object(plugin.QFileDialog, 'getSaveFileName', return_value=(str(path), 'Fazenda ECO — Parcelas (*.csv)')):
+            w.exportM37CsvButton.click()
+        self.assertFalse(self.messages, self.messages)
+        with path.open(encoding='utf-8-sig', newline='') as stream:
+            self.assertEqual(len(list(csv.DictReader(stream, delimiter=';'))), 5)
+
+    def test_raster_boundary_four_valid_heights_rejected_five_accepted(self):
+        w = self.window
+        self.place_parcel(10, 60, 542100, 7192100, 0)
+        roles = ('conglomerados_M37', 'subparcelas_1x10_M37', 'pontos_altura_M37')
+        layers = [w.get_vector_layer_by_name(role) for role in roles]
+
+        # The rasters end at northing 7192200. Two of the six windows fall outside.
+        w.generateM37Button.click()
+        w.handle_m37_click(QgsPointXY(542100, 7192190), plugin.Qt.MouseButton.LeftButton)
+        w.fixM37Button.click()
+        self.assertEqual([layer.featureCount() for layer in layers], [1, 6, 6])
+        self.assertEqual(w.last_ua_id, 'CG_001')
+        self.assertIn('4', ' '.join([w.m37StatusLabel.text(), *self.messages]))
+        self.messages.clear()
+
+        # Moving 10 m south brings one more window inside. The missing height
+        # is retained for inspection in the second parcel's six exported rows.
+        self.place_parcel(10, 60, 542100, 7192180, 0)
+        self.assertEqual(w.last_ua_id, 'CG_002')
+        self.assertEqual([layer.featureCount() for layer in layers], [2, 12, 12])
+        statuses = [point['status'] for point in layers[-1].getFeatures() if point['UA'] == 'CG_002']
+        self.assertEqual(statuses.count('valido'), 5)
+        path = self.folder / 'accepted.csv'
+        with patch.object(plugin.QFileDialog, 'getSaveFileName', return_value=(str(path), 'Fazenda ECO — Parcelas (*.csv)')):
+            w.exportM37CsvButton.click()
+        with path.open(encoding='utf-8-sig', newline='') as stream:
+            rows = list(csv.DictReader(stream, delimiter=';'))
+        self.assertEqual(Counter(row['UA'] for row in rows), {'CG_001': 6, 'CG_002': 6})
+
+    def test_removing_selected_legacy_parcels_restores_export(self):
+        w = self.window
+        roles = ('conglomerados_M37', 'subparcelas_1x10_M37', 'pontos_altura_M37')
+        for easting in (542040, 542080, 542120, 542160):
+            self.place_parcel(10, 50, easting, 7192100, 0)
+        layers = [w.get_vector_layer_by_name(role) for role in roles]
+        points = layers[-1]
+
+        # Recreate two UAs saved with insufficient valid heights by an earlier version.
+        legacy_limits = {'CG_002': 3, 'CG_003': 2}
+        status_index = points.fields().indexFromName('status')
+        height_index = points.fields().indexFromName('altura_m')
+        updates = {p.id(): {status_index: 'sem_valor_mds_janela', height_index: None}
+                   for p in points.getFeatures()
+                   if p['UA'] in legacy_limits and p['ponto_id'] > legacy_limits[p['UA']]}
+        self.assertTrue(points.dataProvider().changeAttributeValues(updates))
+        w._refresh_m37_parcel_list()
+        table = w.m37ParcelTable
+        counts = {table.item(i, 0).text(): (table.item(i, 1).text(), table.item(i, 2).text())
+                  for i in range(table.rowCount())}
+        self.assertEqual(counts['CG_002'], ('5', '3'))
+        self.assertEqual(counts['CG_003'], ('5', '2'))
+
+        path = self.folder / 'remaining.csv'
+        with patch.object(plugin.QFileDialog, 'getSaveFileName', return_value=(str(path), 'Fazenda ECO — Parcelas (*.csv)')):
+            w.exportM37CsvButton.click()
+        self.assertFalse(path.exists())
+        self.assertTrue(self.messages)
+        self.messages.clear()
+
+        def select_legacy_rows():
+            table.clearSelection()
+            for row in range(table.rowCount()):
+                if table.item(row, 0).text() in legacy_limits:
+                    table.selectionModel().select(table.model().index(row, 0),
+                        QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+
+        select_legacy_rows()
+        with patch.object(plugin.QMessageBox, 'question', return_value=plugin.QMessageBox.StandardButton.No) as confirm:
+            w.deleteM37ParcelsButton.click()
+            confirm.assert_called_once()
+        self.assertEqual([layer.featureCount() for layer in layers], [4, 20, 20])
+
+        select_legacy_rows()
+        w.deleteM37ParcelsButton.click()
+        self.assertFalse(self.messages, self.messages)
+        for layer, expected_count in zip(layers, [1, 5, 5]):
+            ids = Counter(feature['UA'] for feature in layer.getFeatures())
+            self.assertEqual(ids, {'CG_001': expected_count, 'CG_004': expected_count})
+        self.assertEqual({table.item(i, 0).text() for i in range(table.rowCount())}, {'CG_001', 'CG_004'})
+
+        with patch.object(plugin.QFileDialog, 'getSaveFileName', return_value=(str(path), 'Fazenda ECO — Parcelas (*.csv)')):
+            w.exportM37CsvButton.click()
+        with path.open(encoding='utf-8-sig', newline='') as stream:
+            rows = list(csv.DictReader(stream, delimiter=';'))
+        self.assertEqual(Counter(row['UA'] for row in rows), {'CG_001': 5, 'CG_004': 5})
+        self.place_parcel(10, 50, 542090, 7192110, 0)
+        self.assertEqual(len({p['UA'] for p in layers[0].getFeatures()}), 3)
+
+    def test_partial_write_cleans_only_new_ua(self):
+        w = self.window
+        self.place_parcel(10, 50, 542100, 7192100, 0)
+        roles = ('conglomerados_M37', 'subparcelas_1x10_M37', 'pontos_altura_M37')
+        layers = [w.get_vector_layer_by_name(role) for role in roles]
+        provider = layers[1].dataProvider()
+        add = provider.addFeatures
+
+        def add_only_first(features):
+            success, written = add(features[:1])
+            self.assertTrue(success)
+            return False, written
+
+        w.generateM37Button.click()
+        w.handle_m37_click(QgsPointXY(542125, 7192100), plugin.Qt.MouseButton.LeftButton)
+        with patch.object(provider, 'addFeatures', side_effect=add_only_first):
+            w.fixM37Button.click()
+        self.assertEqual([l.featureCount() for l in layers], [1, 5, 5])
+        for layer in layers:
+            self.assertEqual({f['UA'] for f in layer.getFeatures()}, {'CG_001'})
+        self.assertEqual(w.last_ua_id, 'CG_001')
+        self.assertIn('Falha ao gravar', self.messages[-1])
+
+    def test_failed_delete_restores_selected_parcel_and_its_windows(self):
+        w = self.window
+        self.place_parcel(10, 50, 542100, 7192100, 0)
+        self.place_parcel(10, 50, 542125, 7192100, 0)
+        roles = ('conglomerados_M37', 'subparcelas_1x10_M37', 'pontos_altura_M37')
+        layers = [w.get_vector_layer_by_name(role) for role in roles]
+
+        def contents():
+            return [sorted((f['UA'], f.geometry().asWkt(), str(f.attributes()))
+                           for f in layer.getFeatures()) for layer in layers]
+
+        before = contents()
+        window_provider = layers[1].dataProvider()
+        provider_class = type(window_provider)
+        delete = provider_class.deleteFeatures
+
+        def fail_in_windows(provider, ids):
+            if provider == window_provider:
+                # Fail after a partial delete in the second layer.
+                self.assertTrue(delete(provider, list(ids)[:1]))
+                return False
+            return delete(provider, ids)
+
+        w.m37ParcelTable.selectRow(0)
+        with patch.object(provider_class, 'deleteFeatures', fail_in_windows):
+            w.deleteM37ParcelsButton.click()
+        self.assertTrue(self.messages)
+        self.assertEqual(contents(), before)
 
     def test_no_rgb_or_height_keeps_crown_and_allows_report(self):
         w=self.window

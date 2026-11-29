@@ -1,3 +1,26 @@
+FAZENDA CLASSIFIER 1.2.1 — GRAVAÇÃO E EXCLUSÃO DE PARCELAS
+28/11/2026. Pacote instalável verificado com 46 testes unitários e 14 testes
+de integração no QGIS 3.40.6 para Linux, com rasters sintéticos.
+Em seis janelas, quatro alturas válidas impediram a gravação e cinco permitiram
+gravar a UA. A seleção de parcelas antigas com alturas insuficientes permitiu
+excluir seus polígonos, janelas e pontos e exportar as unidades restantes.
+A suíte cobre cancelamento, recuperação de exclusão ou gravação parcial e
+preservação de edições pendentes. Para repetir, a partir da pasta do complemento:
+
+QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -p 'test_*.py'
+QT_QPA_PLATFORM=offscreen python3 tests/smoke_inventory.py
+QT_QPA_PLATFORM=offscreen python3 tests/smoke_parcel_records.py
+
+HISTÓRICO
+FAZENDA CLASSIFIER 1.2.0 — PARCELAS COM DIMENSÕES CONFIGURÁVEIS
+28/11/2026. Testes locais em Linux com QGIS 3.40.6 e rasters sintéticos.
+46 testes unitários e 8 testes de integração no QGIS. A malha padrão foi
+comparada ponto a ponto com as posições e a ordem da versão anterior.
+Foram conferidos o redimensionamento da prévia, o cancelamento da coleta,
+as janelas em parcelas estreitas, o arredondamento e a exportação de parcelas
+com dimensões diferentes para o mesmo CSV.
+
+HISTÓRICO
 FAZENDA CLASSIFIER 1.1.2 — EDIÇÃO PÚBLICA DE INVENTÁRIO
 Base: arquivo RC17 fornecido pelo autor. Preparação: 22/11/2026.
 Experimental; esta preparação não publica automaticamente nos repositórios.

@@ -1,4 +1,4 @@
-# CSVs — Fazenda Classifier 1.1.2
+# CSVs — Fazenda Classifier 1.2.1
 
 Edição pública de inventário derivada da RC17. Há dois tipos de registro:
 pontos amostrais de altura raster e árvores com copas delimitadas.
@@ -36,12 +36,23 @@ a procedência e o tipo de observação.
 | `crs_mds`, `crs_mdt`, `metodo_altura` | Procedência do cálculo |
 
 O perfil Fazenda ECO exige pelo menos cinco alturas positivas, finitas e com
-status válido por UA. O relatório completo permite exportar parcelas abaixo
-desse mínimo para diagnóstico. Pontos inválidos não são convertidos em altura
-zero; IDs duplicados e coordenadas inválidas impedem a exportação.
+status válido por UA. Na aba **Parcela**, a coluna **Alturas válidas**
+permite localizar UAs abaixo desse mínimo que já estavam no projeto.
+Para diagnóstico, exporte o **Relatório completo dos pontos** antes de
+excluir uma UA antiga. Para gerar o CSV do Fazenda ECO com as demais
+parcelas, selecione as linhas a remover, clique em **Excluir parcelas
+selecionadas**, confirme e exporte. IDs duplicados e coordenadas
+inválidas impedem a exportação.
 
-Cada parcela mede 100 m × 100 m e contém 100 janelas de 1 m × 10 m. A altura
-é o máximo do MDS da janela menos o MDT na mesma posição. O plugin não calcula
+O usuário define largura e comprimento da parcela em metros. Cada janela de
+1 × 10 m fornece um registro de altura. Uma parcela de 100 × 100 m gera 100
+janelas e uma de 20 × 50 m gera dez. O número de registros com altura válida
+depende também da cobertura dos rasters. Para gravar uma nova parcela,
+o desenho precisa prever ao menos cinco pontos e a coleta precisa obter
+ao menos cinco alturas válidas. Os pontos com leitura inválida em parcelas
+aceitas podem ser consultados no CSV pela coluna `status`.
+
+A altura é o máximo do MDS da janela menos o MDT na mesma posição. O plugin não calcula
 H5 nem consulta bases climáticas. O uso dos pontos para predição externa de
 carbono requer avaliação metodológica e validação próprias.
 

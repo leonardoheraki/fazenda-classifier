@@ -10,12 +10,13 @@ from qgis.PyQt.QtWidgets import (
     QFileDialog,
     QMessageBox,
     QMainWindow,
+    QProgressDialog,
     QTableWidgetItem,
     QHeaderView,
     QComboBox,
 )
 from qgis.PyQt.QtGui import QIcon, QColor
-from qgis.PyQt.QtCore import Qt, QVariant, pyqtSignal
+from qgis.PyQt.QtCore import Qt, QVariant, QTimer, pyqtSignal
 
 from qgis.PyQt.QtGui import QAction
 from qgis.core import (
@@ -29,6 +30,8 @@ from qgis.core import (
     QgsVariantUtils,
     QgsCoordinateReferenceSystem,
     QgsField,
+    QgsFeatureRequest,
+    QgsExpression,
     QgsFeature,
     QgsGeometry,
 )
@@ -40,15 +43,17 @@ from .spatial import (
     require_metric_crs, crs_label, transform_point,
 )
 
+from .parcel_grid import ParcelGrid
+from .parcel_records import delete_parcels, next_ua_id, parcel_summary
 from .tree import TreeMeasurement, TREE_CSV_FIELDS
 from .tree_batch import TreeBatch
 from .crown_patches import write_native_crown_tiff
-from .csv_exports import CONGLOMERATE_FIELDS, prepare_conglomerate_rows, write_csv
+from .csv_exports import CONGLOMERATE_FIELDS, MIN_VALID_HEIGHTS, is_valid_height, prepare_conglomerate_rows, write_csv
 from .outputs import find_owned_output, mark_owned_output
 
-SAMPLING_SPACING_M = 10.0
-SAMPLING_POINTS_PER_SIDE = 10
-PARCEL_SIDE_M = SAMPLING_SPACING_M * SAMPLING_POINTS_PER_SIDE
+def format_measure(value, decimals=4):
+    """Format metre-based measurements for the Portuguese panel."""
+    return f"{value:,.{decimals}f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
 
 
 class ParcelPlacementTool(QgsMapToolEmitPoint):
@@ -220,8 +225,104 @@ class MainWindow(QMainWindow):
         self.cancelM37Button.clicked.connect(self.cancel_m37_placement)
         self._m37_idle_help = self.conglomerateHelp.text()
         self.m37PlacementControls.hide()
+        self._m37_density_help = self.m37DensityHelp.text()
+        self.m37WidthSpin.valueChanged.connect(self._update_m37_dimensions)
+        self.m37LengthSpin.valueChanged.connect(self._update_m37_dimensions)
+        self._update_m37_dimensions()
+        table = self.m37ParcelTable
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.itemSelectionChanged.connect(self._update_m37_delete_button)
+        self.deleteM37ParcelsButton.clicked.connect(self.delete_selected_m37_parcels)
+        self.m37RefreshParcelsButton.clicked.connect(self._refresh_m37_parcel_list)
+        self._parcel_refresh_timer = QTimer(self)
+        self._parcel_refresh_timer.setSingleShot(True)
+        self._parcel_refresh_timer.timeout.connect(self._refresh_m37_parcel_list)
+        project = QgsProject.instance()
+        project.layersAdded.connect(self._schedule_m37_parcel_refresh)
+        project.layersRemoved.connect(self._schedule_m37_parcel_refresh)
+        self._refresh_m37_parcel_list()
         self.exportM37CsvButton.clicked.connect(self.export_m37_points_to_csv)
         self.refresh_raster_combos()
+
+    def _schedule_m37_parcel_refresh(self):
+        # Project changes invalidate the identities associated with a selection.
+        self.m37ParcelTable.clearSelection()
+        self._parcel_refresh_timer.start(0)
+
+    def _update_m37_delete_button(self):
+        self.deleteM37ParcelsButton.setEnabled(self.m37ParcelTable.selectionModel().hasSelection())
+
+    def _refresh_m37_parcel_list(self):
+        self._parcel_refresh_timer.stop()
+        table = self.m37ParcelTable
+        table.clearSelection()
+        try:
+            records = parcel_summary(QgsProject.instance())
+        except ValueError as error:
+            records = {}
+            self.m37StatusLabel.setText(str(error))
+        table.setRowCount(len(records))
+        for row, (ua, (total, valid)) in enumerate(records.items()):
+            for column, value in enumerate((ua, total, valid)):
+                item = QTableWidgetItem(str(value))
+                if column == 2 and valid < MIN_VALID_HEIGHTS:
+                    font = item.font()
+                    font.setBold(True)
+                    item.setFont(font)
+                    item.setToolTip(f"Parcela incompleta para o Fazenda ECO. Mínimo: {MIN_VALID_HEIGHTS}.")
+                table.setItem(row, column, item)
+        self._update_m37_delete_button()
+
+    def _selected_m37_parcels(self):
+        return sorted(index.data() for index in self.m37ParcelTable.selectionModel().selectedRows(0))
+
+    def delete_selected_m37_parcels(self):
+        selected = self._selected_m37_parcels()
+        if not selected:
+            return
+        names = ", ".join(selected)
+        answer = QMessageBox.question(
+            self, "Excluir parcelas selecionadas",
+            f"Excluir {len(selected)} parcela(s) do projeto?\n\n{names}\n\n"
+            "O plugin removerá os polígonos das parcelas, suas janelas e seus pontos de altura.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes or selected != self._selected_m37_parcels():
+            return
+        try:
+            delete_parcels(QgsProject.instance(), selected)
+        except Exception as error:
+            self._refresh_m37_parcel_list()
+            QMessageBox.warning(self, "Falha ao excluir parcelas", str(error))
+            return
+        if self.last_ua_id in selected:
+            self.last_ua_id = None
+        self._refresh_m37_parcel_list()
+        self.iface.mapCanvas().refresh()
+        self.m37StatusLabel.setText(f"Parcelas excluídas: {names}.")
+
+    def _update_m37_dimensions(self):
+        width, length = self.m37WidthSpin.value(), self.m37LengthSpin.value()
+        self.m37AreaLabel.setText(f"{format_measure(width * length)} m²")
+        try:
+            grid = ParcelGrid(width, length)
+        except ValueError as error:
+            grid = None
+            self.m37CountLabel.setText("—")
+            self.m37DensityHelp.setText(str(error))
+        else:
+            self.m37CountLabel.setText(str(grid.count))
+            coverage = format_measure(100 * grid.count * 10 / grid.area, 2)
+            help_text = f"{self._m37_density_help} Cobertura prevista das janelas: {coverage}%."
+            if grid.count < MIN_VALID_HEIGHTS:
+                help_text += f" Aumente as dimensões para obter ao menos {MIN_VALID_HEIGHTS} janelas."
+                grid = None
+            self.m37DensityHelp.setText(help_text)
+        if grid is None:
+            self._m37_preview.reset(QgsWkbTypes.GeometryType.PolygonGeometry)
+        self._m37_grid = grid
+        self.generateM37Button.setEnabled(grid is not None)
+        self.fixM37Button.setEnabled(grid is not None and self._m37_center is not None)
+        self._draw_m37_preview()
 
     def refresh_raster_combos(self):
         """
@@ -424,6 +525,8 @@ class MainWindow(QMainWindow):
     # =========================================================
 
     def activate_m37_tool(self):
+        if self._m37_grid is None:
+            return
         mds_layer, mdt_layer = self.validate_mds_mdt_layers()
 
         if mds_layer is None or mdt_layer is None:
@@ -440,7 +543,7 @@ class MainWindow(QMainWindow):
         self._set_m37_mode(None)
         self.generateM37Button.hide()
         self.m37PlacementControls.show()
-        self.conglomerateHelp.setText("Clique no mapa para marcar o centro da parcela de 1 ha.")
+        self.conglomerateHelp.setText("Clique no mapa para marcar o centro da parcela.")
         canvas.setFocus()
 
     def handle_m37_click(self, point, button):
@@ -466,8 +569,9 @@ class MainWindow(QMainWindow):
     def _set_m37_mode(self, mode):
         self._m37_mode = mode
         has_center = self._m37_center is not None
-        for control in (self.moveM37Button, self.rotateM37Button, self.m37AzimuthSpin, self.fixM37Button):
+        for control in (self.moveM37Button, self.rotateM37Button, self.m37AzimuthSpin):
             control.setEnabled(has_center)
+        self.fixM37Button.setEnabled(has_center and self._m37_grid is not None)
         self.moveM37Button.setChecked(mode == "move")
         self.rotateM37Button.setChecked(mode == "rotate")
         if has_center:
@@ -506,9 +610,10 @@ class MainWindow(QMainWindow):
             self.m37AzimuthSpin.setValue(math.degrees(math.atan2(east, north)) % 360.0)
 
     def _draw_m37_preview(self):
-        if self._m37_center is not None:
+        grid = self._m37_grid
+        if self._m37_center is not None and grid is not None:
             frame = MetricFrame(self._m37_center, self.m37AzimuthSpin.value())
-            geometry = QgsGeometry.fromPolygonXY([frame.ring(PARCEL_SIDE_M, PARCEL_SIDE_M)])
+            geometry = QgsGeometry.fromPolygonXY([frame.ring(grid.width, grid.length)])
             self._m37_preview.setToGeometry(geometry, self._m37_crs)
 
     def _clear_m37_preview(self):
@@ -536,7 +641,8 @@ class MainWindow(QMainWindow):
 
     def confirm_m37_placement(self):
         center = self._m37_center
-        if center is None:
+        grid = self._m37_grid
+        if center is None or grid is None:
             return
         if QgsProject.instance().crs() != self._m37_crs:
             self._leave_m37_placement()
@@ -547,22 +653,11 @@ class MainWindow(QMainWindow):
             return
         self.m37AzimuthSpin.interpretText()
         azimuth = self.m37AzimuthSpin.value()
-        self._leave_m37_placement()
-        names = ("conglomerados_M37", "subparcelas_1x10_M37", "pontos_altura_M37")
-        before = {name: {f.id() for f in layer.getFeatures()} if layer else set()
-                  for name in names for layer in [self.get_vector_layer_by_name(name)]}
-        previous_ua = self.last_ua_id
+        # Keep the geometry available to move or resize after a rejected sample.
+        self._set_m37_mode(None)
         try:
-            self.create_m37_conglomerate(center, mds, mdt, azimuth=azimuth)
+            self.create_m37_conglomerate(center, mds, mdt, azimuth=azimuth, grid=grid)
         except Exception as error:
-            for name in names:
-                layer = self.get_vector_layer_by_name(name)
-                if layer is not None:
-                    added = [f.id() for f in layer.getFeatures() if f.id() not in before[name]]
-                    if added:
-                        layer.dataProvider().deleteFeatures(added)
-                        layer.updateExtents()
-            self.last_ua_id = previous_ua
             self.m37StatusLabel.setText("Operação interrompida. Confira o SRC e os rasters.")
             QgsMessageLog.logMessage(traceback.format_exc(), "Fazenda Classifier", Qgis.MessageLevel.Critical)
             QMessageBox.warning(self, "Parcela não gerada", str(error))
@@ -652,16 +747,17 @@ class MainWindow(QMainWindow):
 
         for output in (conglomerados, subparcelas, pontos):
             output.setCrs(QgsProject.instance().crs())
-        if conglomerados.fields().indexFromName("azimute_graus") < 0:
-            if not conglomerados.dataProvider().addAttributes([QgsField("azimute_graus", QVariant.Double)]):
-                raise SpatialError("Não foi possível registrar o azimute na camada de parcelas.")
+        parcel_fields = [QgsField("azimute_graus", QVariant.Double),
+                        QgsField("largura_m", QVariant.Double),
+                        QgsField("comprimento_m", QVariant.Double),
+                        QgsField("n_janelas", QVariant.Int)]
+        missing = [field for field in parcel_fields if conglomerados.fields().indexFromName(field.name()) < 0]
+        if missing:
+            if not conglomerados.dataProvider().addAttributes(missing):
+                raise SpatialError("Não foi possível registrar as dimensões e o azimute na camada de parcelas.")
             conglomerados.updateFields()
         self._ensure_spatial_fields(pontos)
         return conglomerados, subparcelas, pontos
-
-    def generate_next_ua_id(self, conglomerados_layer):
-        count = conglomerados_layer.featureCount() + 1
-        return f"CG_{count:03d}"
 
     # =========================================================
     # ALTURA M-37
@@ -673,91 +769,117 @@ class MainWindow(QMainWindow):
             self._raster_sampler(mdt_layer), center_point, window_width_m, window_length_m,
             azimuth=azimuth)
 
-    def create_m37_conglomerate(self, center_point, mds_layer, mdt_layer, *, azimuth=0.0):
+    def create_m37_conglomerate(self, center_point, mds_layer, mdt_layer, *, azimuth=0.0, grid=None):
+        if grid is None:
+            grid = ParcelGrid(self.m37WidthSpin.value(), self.m37LengthSpin.value())
+        if grid.count < MIN_VALID_HEIGHTS:
+            message = (f"Janelas previstas: {grid.count}. Aumente as dimensões da parcela "
+                       f"para obter pelo menos {MIN_VALID_HEIGHTS} janelas.")
+            self.m37StatusLabel.setText(message)
+            QMessageBox.warning(self, "Parcela não gravada", message)
+            return
+
         frame = MetricFrame(center_point, azimuth)
+        window_azimuth = (frame.azimuth + grid.window_azimuth_offset) % 360
+        samples = []
+        valid_points = 0
+        progress = QProgressDialog("Lendo MDS e MDT nas janelas da parcela…", "Cancelar", 0, grid.count, self)
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setAutoReset(False)
+        progress.setMinimumDuration(700)
+        progress.setValue(0)
+        try:
+            for _, _, east, north in grid.cells():
+                point_xy = frame.point(east, north)
+                sample = self.get_max_mds_in_sampling_window(
+                    mds_layer, mdt_layer, point_xy, azimuth=window_azimuth
+                )
+                if is_valid_height(sample["status"], sample["altura_m"]):
+                    valid_points += 1
+                elif sample["status"] == "valido" or (
+                    sample["altura_m"] is not None and not math.isfinite(sample["altura_m"])
+                ):
+                    sample = dict(sample, altura_m=None, status="altura_invalida")
+                samples.append((point_xy, sample))
+                progress.setValue(len(samples))
+                if progress.wasCanceled():
+                    self.m37StatusLabel.setText("Amostragem cancelada. Nenhum ponto gravado.")
+                    return
+        finally:
+            progress.close()
+            progress.deleteLater()
+
+        if valid_points < MIN_VALID_HEIGHTS:
+            message = (f"{valid_points} de {grid.count} janelas apresentaram altura válida. "
+                       f"São necessárias pelo menos {MIN_VALID_HEIGHTS}. "
+                       "Reposicione ou redimensione a parcela e confira a cobertura do MDS e do MDT.")
+            self.m37StatusLabel.setText("Parcela não gravada. " + message)
+            QMessageBox.warning(self, "Parcela não gravada", message)
+            return
+
         conglomerados, subparcelas, pontos = self.get_or_create_m37_layers()
-
-        ua_id = self.generate_next_ua_id(conglomerados)
-        half_side = PARCEL_SIDE_M / 2
-        data_criacao = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+        ua_id = next_ua_id(QgsProject.instance())
         feat_cong = QgsFeature(conglomerados.fields())
-        feat_cong.setGeometry(QgsGeometry.fromPolygonXY([frame.ring(PARCEL_SIDE_M, PARCEL_SIDE_M)]))
+        feat_cong.setGeometry(QgsGeometry.fromPolygonXY([frame.ring(grid.width, grid.length)]))
         for field, value in (
             ("UA", ua_id), ("x_centro", frame.x), ("y_centro", frame.y),
-            ("area_m2", PARCEL_SIDE_M ** 2), ("area_ha", PARCEL_SIDE_M ** 2 / 10000),
-            ("data_criacao", data_criacao), ("azimute_graus", frame.azimuth),
+            ("area_m2", grid.area), ("area_ha", grid.area / 10000),
+            ("largura_m", grid.width), ("comprimento_m", grid.length), ("n_janelas", grid.count),
+            ("data_criacao", datetime.now().strftime("%Y-%m-%d %H:%M:%S")), ("azimute_graus", frame.azimuth),
         ):
             feat_cong[field] = value
 
-        valid_points = 0
-        invalid_points = 0
-        ponto_global_id = 1
+        work_crs = crs_label(QgsProject.instance().crs())
+        dsm_crs, dtm_crs = crs_label(mds_layer.crs()), crs_label(mdt_layer.crs())
         sub_features, point_features = [], []
-        for i in range(SAMPLING_POINTS_PER_SIDE):
-            east = (i + 0.5) * SAMPLING_SPACING_M - half_side
-            for j in range(SAMPLING_POINTS_PER_SIDE):
-                north = (j + 0.5) * SAMPLING_SPACING_M - half_side
-                point_xy = frame.point(east, north)
-                sub_id = f"SP_{ponto_global_id:03d}"
-                sub_points = frame.ring(1.0, 10.0, east, north)
-                feat_sub = QgsFeature(subparcelas.fields())
-                feat_sub.setGeometry(QgsGeometry.fromPolygonXY([sub_points]))
-                feat_sub.setAttributes([ua_id, sub_id, 1.0, 10.0, 10.0])
-                sub_features.append(feat_sub)
+        for point_id, (point_xy, sample) in enumerate(samples, start=1):
+            sub_id = f"SP_{point_id:03d}"
+            window_frame = MetricFrame(point_xy, window_azimuth)
+            feat_sub = QgsFeature(subparcelas.fields())
+            feat_sub.setGeometry(QgsGeometry.fromPolygonXY([window_frame.ring(1.0, 10.0)]))
+            feat_sub.setAttributes([ua_id, sub_id, 1.0, 10.0, 10.0])
+            sub_features.append(feat_sub)
 
-                resultado_janela = self.get_max_mds_in_sampling_window(
-                    mds_layer=mds_layer,
-                    mdt_layer=mdt_layer,
-                    center_point=point_xy,
-                    window_width_m=1.0,
-                    window_length_m=10.0,
-                    azimuth=frame.azimuth,
-                )
+            feat_ponto = QgsFeature(pontos.fields())
+            feat_ponto.setGeometry(QgsGeometry.fromPointXY(point_xy))
+            feat_ponto.setAttributes([
+                ua_id, sub_id, point_id, point_xy.x(), point_xy.y(),
+                sample["x_mds_max"], sample["y_mds_max"], sample["mds_max"], sample["mdt_mdsmax"],
+                sample["altura_m"], 1.0, 10.0, sample["n_pixels_janela"], sample["status"],
+                work_crs, dsm_crs, dtm_crs, "maximo_centros_pixels_MDS_janela_metrica",
+            ])
+            point_features.append(feat_ponto)
 
-                status = resultado_janela["status"]
-
-                if status == "valido":
-                    valid_points += 1
-                else:
-                    invalid_points += 1
-
-                feat_ponto = QgsFeature(pontos.fields())
-                feat_ponto.setGeometry(QgsGeometry.fromPointXY(point_xy))
-                feat_ponto.setAttributes([
-                    ua_id,
-                    sub_id,
-                    ponto_global_id,
-                    point_xy.x(),
-                    point_xy.y(),
-                    resultado_janela["x_mds_max"],
-                    resultado_janela["y_mds_max"],
-                    resultado_janela["mds_max"],
-                    resultado_janela["mdt_mdsmax"],
-                    resultado_janela["altura_m"],
-                    1.0,
-                    10.0,
-                    resultado_janela["n_pixels_janela"],
-                    status,
-                    crs_label(QgsProject.instance().crs()),
-                    crs_label(mds_layer.crs()),
-                    crs_label(mdt_layer.crs()),
-                    "maximo_centros_pixels_MDS_janela_metrica",
-                ])
-                point_features.append(feat_ponto)
-
-                ponto_global_id += 1
-
-        for layer, features in (
-            (conglomerados, [feat_cong]), (subparcelas, sub_features), (pontos, point_features),
-        ):
-            success, written = layer.dataProvider().addFeatures(features)
-            if not success or len(written) != len(features):
-                raise SpatialError(f"Falha ao gravar a parcela na camada {layer.name()}.")
-            layer.updateExtents()
+        # Only remove this new UA on a partial provider write. Other features
+        # may have changed while QProgressDialog dispatched events during sampling.
+        attempted = []
+        try:
+            for layer, features in (
+                (conglomerados, [feat_cong]), (subparcelas, sub_features), (pontos, point_features),
+            ):
+                attempted.append(layer)
+                success, written = layer.dataProvider().addFeatures(features)
+                if not success or len(written) != len(features):
+                    raise SpatialError(f"Falha ao gravar a parcela na camada {layer.name()}.")
+                layer.updateExtents()
+        except Exception as error:
+            request = QgsFeatureRequest().setFilterExpression(QgsExpression.createFieldEqualityExpression("UA", ua_id))
+            request.setFlags(QgsFeatureRequest.NoGeometry).setNoAttributes()
+            failed = []
+            for layer in attempted:
+                ids = [f.id() for f in layer.getFeatures(request)]
+                if ids and not layer.dataProvider().deleteFeatures(ids):
+                    failed.append(layer.name())
+                layer.updateExtents()
+            if failed:
+                raise SpatialError(f"Confira os registros de {ua_id} nas camadas {', '.join(failed)}.") from error
+            raise
 
         self.last_ua_id = ua_id
+        self._refresh_m37_parcel_list()
         total_points = len(point_features)
+        invalid_points = total_points - valid_points
+        self._leave_m37_placement()
         self.iface.mapCanvas().refresh()
 
         angle_label = f"{frame.azimuth:.2f}".replace(".", ",")
@@ -771,9 +893,10 @@ class MainWindow(QMainWindow):
             "Parcela criada",
             (
                 f"Parcela {ua_id} criada com sucesso.\n\n"
-                f"Área: 100 m × 100 m = 1 ha\n"
+                f"Dimensões: {format_measure(grid.width)} m × {format_measure(grid.length)} m\n"
+                f"Área: {format_measure(grid.area)} m² ({format_measure(grid.area / 10000, 8)} ha)\n"
                 f"Azimute: {angle_label}°\n"
-                f"Subparcelas: 100, com 1 m × 10 m cada\n"
+                f"Janelas de amostragem: {grid.count}, com 1 m × 10 m cada\n"
                 f"Pontos totais: {total_points}\n"
                 f"Pontos válidos: {valid_points}\n"
                 f"Pontos inválidos: {invalid_points}\n\n"
@@ -1257,6 +1380,10 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self._closed = True
+        project = QgsProject.instance()
+        project.layersAdded.disconnect(self._schedule_m37_parcel_refresh)
+        project.layersRemoved.disconnect(self._schedule_m37_parcel_refresh)
+        self._parcel_refresh_timer.stop()
         canvas = self.iface.mapCanvas()
         tools = [getattr(self, name, None) for name in
                  ("area_tool", "polygon_tool", "m37_tool", "tool")]

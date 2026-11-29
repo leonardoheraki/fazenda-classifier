@@ -1,4 +1,4 @@
-FAZENDA CLASSIFIER 1.1.2 — INVENTÁRIO FLORESTAL
+FAZENDA CLASSIFIER 1.2.1 — INVENTÁRIO FLORESTAL
 
 Edição pública experimental derivada das ferramentas de inventário da RC17.
 Autor: Leonardo Heraki. Licença: GPL-2.0-or-later.
@@ -11,8 +11,8 @@ pesos ou dependências de aprendizado profundo.
 INSTALAÇÃO
 1. Salve as camadas temporárias e os dados da sessão atual que desejar conservar.
 2. No QGIS, abra Complementos > Gerenciar e Instalar Complementos >
-   Instalar a partir de ZIP e selecione fazenda_classifier_1.1.2.zip.
-3. Reinicie o QGIS e confira a versão 1.1.2 no painel.
+   Instalar a partir de ZIP e selecione fazenda_classifier_1.2.1.zip.
+3. Reinicie o QGIS e confira a versão 1.2.1 no painel.
 4. Carregue MDS, MDT e, para arquivar imagens de copas, a ortofoto RGB.
 5. Use um SRC de trabalho projetado em metros. Confira as camadas selecionadas.
 
@@ -21,20 +21,38 @@ PyTorch, torchvision ou Pillow. Instalar pelo repositório requer que a versão
 esteja publicada/aprovada e que complementos experimentais estejam habilitados.
 
 PARCELA
-Clique em Gerar parcela no mapa e marque o centro. Use Mover para reposicionar
-a prévia; clique no novo centro. Use Girar e clique no mapa para orientar a
+Informe a largura e o comprimento da parcela em metros. Confira a área e o
+número de pontos. Clique em Gerar parcela no mapa e marque o centro.
+Use Mover e clique no novo centro para reposicionar a prévia. Use Girar e clique no mapa para orientar a
 parcela, ou preencha Azimute. Fixar parcela confirma a posição e executa a
 amostragem. Cancelar, Esc ou o botão direito descartam a prévia.
 
-Cada parcela mede 100 m × 100 m e contém 100 janelas de amostragem de altura
-com dimensões de 1 m × 10 m. O azimute parte do norte do SRC do projeto e
+O padrão de 100 × 100 m gera 100 pontos, um por janela de 1 × 10 m. A
+amostragem prevê uma janela por 100 m² de parcela. Assim, 50 × 50 m geram
+25 pontos e 20 × 50 m geram 10. Se a área dividida por 100 resultar em
+fração, o complemento arredonda ao inteiro mais próximo, com empate para
+cima. Uma parcela de 15 × 30 m (450 m²), por exemplo, recebe cinco janelas.
+Nesses casos, a fração de área amostrada é aproximada. São necessárias ao
+menos cinco janelas previstas. Ao concluir a leitura dos rasters, o plugin
+grava a parcela, as janelas e os pontos somente se encontrar ao menos cinco
+alturas finitas, positivas e com status válido. Confira a cobertura do MDS e
+do MDT se o total obtido for inferior ao mínimo.
+
+O azimute parte do norte do SRC do projeto e
 cresce no sentido horário. A orientação é registrada em azimute_graus.
 A altura amostral é o máximo do MDS na janela menos o MDT na mesma posição
 física. Pontos raster não são automaticamente árvores individuais.
 
 Exportar alturas CSV oferece o perfil Fazenda ECO — Parcelas, que exige
-cinco alturas positivas, finitas e válidas por UA, e o relatório completo dos
-pontos, que permite inspecionar parcelas com menos de cinco alturas válidas.
+pelo menos cinco alturas positivas, finitas e válidas por UA, e o relatório completo dos
+pontos para diagnóstico de dados já armazenados, inclusive em versões anteriores.
+
+Na tabela Parcelas armazenadas, confira o total de pontos e de alturas
+válidas por parcela. Para remover parcelas antigas que impedem a exportação,
+selecione as linhas correspondentes (Ctrl ou Shift para seleção múltipla),
+clique em Excluir parcelas selecionadas e confirme. A exclusão abrange
+a parcela, suas janelas e seus pontos. Em seguida, exporte o CSV das parcelas
+restantes. Use Atualizar lista após alterações feitas nas camadas do projeto.
 
 ÁRVORE INDIVIDUAL
 Selecione o centro da árvore, confira ID/UA, delimite a copa e clique em
@@ -62,9 +80,7 @@ sensoriamento remoto não substituem validação com dados de campo.
 
 O plugin não calcula H5, preditores climáticos, AGC ou projeções climáticas.
 O perfil de parcelas pode alimentar análises externas no Fazenda ECO.
-Esta edição preserva os métodos de medição da RC17; a remoção da classificação
-não constitui nova validação científica. Testes anteriores de outras versões
-não certificam automaticamente esta distribuição. Execute a conferência nativa
-descrita em TESTE_E_PUBLICACAO.txt antes de publicação.
+Para conferir o posicionamento e a amostragem em parcelas retangulares,
+siga os testes de TESTE_E_PUBLICACAO.txt.
 
 Consulte CSV_FAZENDA_ECO.md para os campos e formatos de exportação.

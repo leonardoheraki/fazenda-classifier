@@ -124,7 +124,7 @@
        <item>
         <widget class="QLabel" name="versionBadge">
          <property name="text">
-          <string>1.1.2</string>
+          <string>1.2.1</string>
          </property>
          <property name="role" stdset="0">
           <string>badge</string>
@@ -1082,179 +1082,106 @@
              </widget>
             </item>
             <item>
-             <layout class="QHBoxLayout" name="samplingPlanLayout" stretch="1,1,1">
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <property name="spacing">
+             <layout class="QGridLayout" name="m37DimensionsLayout">
+              <property name="horizontalSpacing">
                <number>8</number>
               </property>
+              <property name="verticalSpacing">
+               <number>4</number>
+              </property>
+              <item row="0" column="0">
+               <widget class="QLabel" name="m37WidthLabel">
+                <property name="text"><string>Largura</string></property>
+                <property name="buddy"><cstring>m37WidthSpin</cstring></property>
+               </widget>
+              </item>
+              <item row="1" column="0">
+               <widget class="QDoubleSpinBox" name="m37WidthSpin">
+                <property name="toolTip"><string>Lado da parcela perpendicular à direção do azimute.</string></property>
+                <property name="accessibleName"><string>Largura da parcela em metros</string></property>
+                <property name="suffix"><string> m</string></property>
+                <property name="decimals"><number>2</number></property>
+                <property name="minimum"><double>1.00</double></property>
+                <property name="maximum"><double>10000.00</double></property>
+                <property name="value"><double>100.00</double></property>
+                <property name="keyboardTracking"><bool>false</bool></property>
+               </widget>
+              </item>
+              <item row="0" column="1">
+               <widget class="QLabel" name="m37LengthLabel">
+                <property name="text"><string>Comprimento</string></property>
+                <property name="buddy"><cstring>m37LengthSpin</cstring></property>
+               </widget>
+              </item>
+              <item row="1" column="1">
+               <widget class="QDoubleSpinBox" name="m37LengthSpin">
+                <property name="toolTip"><string>Lado da parcela na direção do azimute.</string></property>
+                <property name="accessibleName"><string>Comprimento da parcela em metros</string></property>
+                <property name="suffix"><string> m</string></property>
+                <property name="decimals"><number>2</number></property>
+                <property name="minimum"><double>1.00</double></property>
+                <property name="maximum"><double>10000.00</double></property>
+                <property name="value"><double>100.00</double></property>
+                <property name="keyboardTracking"><bool>false</bool></property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="samplingPlanLayout" stretch="1,1">
+              <property name="spacing"><number>8</number></property>
               <item>
-               <widget class="QFrame" name="envelopeCard">
-                <property name="role" stdset="0">
-                 <string>metric</string>
-                </property>
-                <layout class="QVBoxLayout" name="envelopeLayout">
-                 <property name="leftMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="spacing">
-                  <number>5</number>
-                 </property>
+               <widget class="QFrame" name="m37AreaCard">
+                <property name="role" stdset="0"><string>metric</string></property>
+                <layout class="QVBoxLayout" name="m37AreaLayout">
+                 <property name="spacing"><number>3</number></property>
                  <item>
-                  <widget class="QLabel" name="envelopeCaption">
-                   <property name="text">
-                    <string>DIMENSÕES</string>
-                   </property>
-                   <property name="role" stdset="0">
-                    <string>metricCaption</string>
-                   </property>
-                   <property name="textFormat">
-                    <enum>Qt::PlainText</enum>
-                   </property>
+                  <widget class="QLabel" name="m37AreaCaption">
+                   <property name="text"><string>Área da parcela</string></property>
+                   <property name="role" stdset="0"><string>metricCaption</string></property>
                   </widget>
                  </item>
                  <item>
-                  <widget class="QLabel" name="envelopeLabel">
-                   <property name="text">
-                    <string>100 m × 100 m</string>
-                   </property>
-                   <property name="role" stdset="0">
-                    <string>metricValue</string>
-                   </property>
-                   <property name="textFormat">
-                    <enum>Qt::PlainText</enum>
-                   </property>
-                   <property name="wordWrap">
-                    <bool>true</bool>
-                   </property>
+                  <widget class="QLabel" name="m37AreaLabel">
+                   <property name="text"><string>10.000 m²</string></property>
+                   <property name="textFormat"><enum>Qt::PlainText</enum></property>
+                   <property name="wordWrap"><bool>true</bool></property>
+                   <property name="role" stdset="0"><string>metricValue</string></property>
                   </widget>
                  </item>
                 </layout>
                </widget>
               </item>
               <item>
-               <widget class="QFrame" name="subplotsCard">
-                <property name="role" stdset="0">
-                 <string>metric</string>
-                </property>
-                <layout class="QVBoxLayout" name="subplotsLayout">
-                 <property name="leftMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="spacing">
-                  <number>5</number>
-                 </property>
+               <widget class="QFrame" name="m37CountCard">
+                <property name="role" stdset="0"><string>metric</string></property>
+                <layout class="QVBoxLayout" name="m37CountLayout">
+                 <property name="spacing"><number>3</number></property>
                  <item>
-                  <widget class="QLabel" name="subplotsCaption">
-                   <property name="text">
-                    <string>SUBPARCELAS (1 m × 10 m)</string>
-                   </property>
-                   <property name="role" stdset="0">
-                    <string>metricCaption</string>
-                   </property>
-                   <property name="textFormat">
-                    <enum>Qt::PlainText</enum>
-                   </property>
-                   <property name="wordWrap">
-                    <bool>true</bool>
-                   </property>
+                  <widget class="QLabel" name="m37CountCaption">
+                   <property name="text"><string>Janelas / pontos previstos</string></property>
+                   <property name="role" stdset="0"><string>metricCaption</string></property>
                   </widget>
                  </item>
                  <item>
-                  <widget class="QLabel" name="subplotsLabel">
-                   <property name="text">
-                    <string>100</string>
-                   </property>
-                   <property name="role" stdset="0">
-                    <string>metricValue</string>
-                   </property>
-                   <property name="textFormat">
-                    <enum>Qt::PlainText</enum>
-                   </property>
-                  </widget>
-                 </item>
-                </layout>
-               </widget>
-              </item>
-              <item>
-               <widget class="QFrame" name="samplesCard">
-                <property name="role" stdset="0">
-                 <string>metric</string>
-                </property>
-                <layout class="QVBoxLayout" name="samplesLayout">
-                 <property name="leftMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>12</number>
-                 </property>
-                 <property name="spacing">
-                  <number>5</number>
-                 </property>
-                 <item>
-                  <widget class="QLabel" name="samplesCaption">
-                   <property name="text">
-                    <string>PONTOS RASTER</string>
-                   </property>
-                   <property name="role" stdset="0">
-                    <string>metricCaption</string>
-                   </property>
-                   <property name="textFormat">
-                    <enum>Qt::PlainText</enum>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <widget class="QLabel" name="samplesLabel">
-                   <property name="text">
-                    <string>100</string>
-                   </property>
-                   <property name="role" stdset="0">
-                    <string>metricValue</string>
-                   </property>
-                   <property name="textFormat">
-                    <enum>Qt::PlainText</enum>
-                   </property>
+                  <widget class="QLabel" name="m37CountLabel">
+                   <property name="text"><string>100</string></property>
+                   <property name="textFormat"><enum>Qt::PlainText</enum></property>
+                   <property name="wordWrap"><bool>true</bool></property>
+                   <property name="role" stdset="0"><string>metricValue</string></property>
                   </widget>
                  </item>
                 </layout>
                </widget>
               </item>
              </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="m37DensityHelp">
+              <property name="text"><string>Cada janela de 1 × 10 m gera um ponto de altura. A densidade de referência é de uma janela por 100 m².</string></property>
+              <property name="role" stdset="0"><string>muted</string></property>
+              <property name="wordWrap"><bool>true</bool></property>
+             </widget>
             </item>
             <item>
              <widget class="QPushButton" name="generateM37Button">
@@ -1369,6 +1296,55 @@
                 </widget>
                </item>
               </layout>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="m37ParcelListHeading" stretch="1,0">
+              <item>
+               <widget class="QLabel" name="m37ParcelTableLabel">
+                <property name="text"><string>Parcelas armazenadas</string></property>
+                <property name="role" stdset="0"><string>sectionTitle</string></property>
+                <property name="buddy"><cstring>m37ParcelTable</cstring></property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="m37RefreshParcelsButton">
+                <property name="text"><string>Atualizar lista</string></property>
+                <property name="role" stdset="0"><string>secondary</string></property>
+                <property name="toolTip"><string>Reler as parcelas e alturas das camadas do projeto.</string></property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="m37ParcelListHelp">
+              <property name="text"><string>Confira as parcelas com menos de 5 alturas válidas. Para selecionar várias linhas, use Ctrl ou Shift.</string></property>
+              <property name="role" stdset="0"><string>muted</string></property>
+              <property name="wordWrap"><bool>true</bool></property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QTableWidget" name="m37ParcelTable">
+              <property name="accessibleName"><string>Parcelas armazenadas e contagem de alturas válidas</string></property>
+              <property name="editTriggers"><set>QAbstractItemView::NoEditTriggers</set></property>
+              <property name="selectionBehavior"><enum>QAbstractItemView::SelectRows</enum></property>
+              <property name="selectionMode"><enum>QAbstractItemView::ExtendedSelection</enum></property>
+              <property name="alternatingRowColors"><bool>true</bool></property>
+              <property name="minimumSize"><size><width>0</width><height>104</height></size></property>
+              <property name="maximumSize"><size><width>16777215</width><height>142</height></size></property>
+              <attribute name="verticalHeaderVisible"><bool>false</bool></attribute>
+              <attribute name="horizontalHeaderStretchLastSection"><bool>true</bool></attribute>
+              <column><property name="text"><string>Parcela</string></property></column>
+              <column><property name="text"><string>Pontos</string></property></column>
+              <column><property name="text"><string>Alturas válidas</string></property></column>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="deleteM37ParcelsButton">
+              <property name="text"><string>Excluir parcelas selecionadas</string></property>
+              <property name="role" stdset="0"><string>secondary</string></property>
+              <property name="enabled"><bool>false</bool></property>
+              <property name="toolTip"><string>Confirme a exclusão das parcelas selecionadas, de suas janelas e de seus pontos.</string></property>
              </widget>
             </item>
             <item>
