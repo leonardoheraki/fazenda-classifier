@@ -340,7 +340,7 @@ class NativeInventoryTests(unittest.TestCase):
         w.handle_m37_click(QgsPointXY(542125, 7192100), plugin.Qt.MouseButton.LeftButton)
         with patch.object(provider, 'addFeatures', side_effect=add_only_first):
             w.fixM37Button.click()
-        self.assertEqual([l.featureCount() for l in layers], [1, 5, 5])
+        self.assertEqual([layer.featureCount() for layer in layers], [1, 5, 5])
         for layer in layers:
             self.assertEqual({f['UA'] for f in layer.getFeatures()}, {'CG_001'})
         self.assertEqual(w.last_ua_id, 'CG_001')

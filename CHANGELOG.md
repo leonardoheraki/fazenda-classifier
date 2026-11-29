@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2 — 2026-11-28
+
+- Renomeia a variável de camada no teste de integração que confere a recuperação após uma gravação parcial de parcela (Flake8 E741).
+
 ## 1.2.1 — 2026-11-28
 
 - A gravação de uma nova parcela exige cinco ou mais alturas finitas, positivas e com status válido. O painel informa se o desenho prevê menos de cinco pontos ou se a coleta obteve menos de cinco alturas válidas.

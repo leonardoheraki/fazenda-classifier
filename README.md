@@ -2,7 +2,7 @@
 
 Fazenda Classifier is an experimental QGIS plugin for forest inventory. Use it to sample canopy height across plots, measure individual tree crowns from drone imagery, and export georeferenced measurements for analysis in Fazenda ECO or other software.
 
-**Version 1.2.1** · Experimental public inventory edition · Leonardo Heraki · [GPL-2.0-or-later](LICENSE)
+**Version 1.2.2** · Experimental public inventory edition · Leonardo Heraki · [GPL-2.0-or-later](LICENSE)
 
 ## Sampling plots and individual trees
 
@@ -19,8 +19,8 @@ Crown GeoTIFFs are written to a temporary directory. The tree CSV stores their p
 
 ## Installation and inputs
 
-1. Obtain the installable package `fazenda_classifier_1.2.1.zip`. To build it from this repository, run `python scripts/build_plugin.py` from the repository root. The script writes the ZIP to `dist/`.
-2. In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP**, select the package, and install it. Restart QGIS and check that the plugin panel shows **1.2.1**.
+1. Obtain the installable package `fazenda_classifier_1.2.2.zip`. To build it from this repository, run `python scripts/build_plugin.py` from the repository root. The script writes the ZIP to `dist/`.
+2. In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP**, select the package, and install it. Restart QGIS and check that the plugin panel shows **1.2.2**.
 3. Use a projected working coordinate reference system with units in metres. Load the DSM and DTM for height measurements, and an RGB orthophoto to export crown images. Check that both elevation rasters use metres and compatible vertical datums. The plugin transforms horizontal coordinates only.
 
 The declared compatibility range is **QGIS 3.36–3.99**. The inventory workflows use QGIS, NumPy, and GDAL. The public edition runs without deep learning libraries and includes neither a species classifier nor trained model weights.
@@ -35,7 +35,7 @@ For analyses that depend on species, join an independently obtained identificati
 
 ## Testing and documentation
 
-Version 1.2.1 passed **46 unit tests and 14 QGIS integration tests** on Linux with QGIS 3.40.6 and synthetic data. The tests cover plot dimensions, proportional counts, rotation, cancellation, minimum valid-height counts, removal of legacy plots, recovery from partial writes and deletions, crown measurements, GeoTIFF output, and CSV export. Assess measurement accuracy for your study area against independent field data.
+Version 1.2.2 passed **46 unit tests and 14 QGIS integration tests** on Linux with QGIS 3.40.6 and synthetic data. The tests cover plot dimensions, proportional counts, rotation, cancellation, minimum valid-height counts, removal of legacy plots, recovery from partial writes and deletions, crown measurements, GeoTIFF output, and CSV export. Assess measurement accuracy for your study area against independent field data.
 
 - [User guide (Portuguese)](fazenda_classifier/README.txt)
 - [CSV fields, units, and export profiles (Portuguese)](fazenda_classifier/CSV_FAZENDA_ECO.md)
